@@ -1,0 +1,65 @@
+{
+  "snapshot_version": 1,
+  "published_by": "phytosanitary-center",
+  "published_at_utc": "2026-03-01T00:00:00Z",
+  "priority_order": {
+    "late_blight_ban": 400,
+    "frost_embargo": 300,
+    "virus_threshold": 200,
+    "default": 100
+  },
+  "rules": [
+    {
+      "rule_id": "RULE-BLIGHT-WN-2026",
+      "category": "late_blight_ban",
+      "target_zones": ["GZ-WEINING"],
+      "affected_generations": ["G0", "G1", "G2"],
+      "action": "BLOCK",
+      "reason_code": "ERR_LATE_BLIGHT_ACTIVE_ZONE",
+      "effective_from": "2026-03-01T00:00:00Z",
+      "effective_to": "2026-06-01T00:00:00Z",
+      "max_virus_rate_pct": null,
+      "min_corridor_temp_c": null,
+      "notes": "威宁高湿山谷晚疫病菌源高发区跨县调运禁令"
+    },
+    {
+      "rule_id": "RULE-FROST-HL-2026",
+      "category": "frost_embargo",
+      "target_zones": ["HLJ-HAILUN", "NM-WUCHUAN"],
+      "affected_generations": ["G0", "G1"],
+      "action": "BLOCK",
+      "reason_code": "ERR_FROST_CORRIDOR_EMBARGO",
+      "effective_from": "2026-03-01T00:00:00Z",
+      "effective_to": "2026-04-15T00:00:00Z",
+      "max_virus_rate_pct": null,
+      "min_corridor_temp_c": -8.0,
+      "notes": "寒潮冻害窗口禁止高世代原原种及原种一代裸运调出"
+    },
+    {
+      "rule_id": "RULE-VIRUS-G1-2026",
+      "category": "virus_threshold",
+      "target_zones": ["*"],
+      "affected_generations": ["G0", "G1"],
+      "action": "BLOCK_ON_EXCEED",
+      "reason_code": "ERR_VIRUS_INCIDENCE_EXCEEDED",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "max_virus_rate_pct": 1.2,
+      "min_corridor_temp_c": null,
+      "notes": "G0/G1脱毒原种PVY+PLRV检疫上限1.2%"
+    },
+    {
+      "rule_id": "RULE-DEFAULT-G2-PASS",
+      "category": "default",
+      "target_zones": ["*"],
+      "affected_generations": ["G0", "G1", "G2"],
+      "action": "ALLOW_WITH_CERT",
+      "reason_code": "OK_PHYTOSANITARY_CLEARED",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "max_virus_rate_pct": 3.5,
+      "min_corridor_temp_c": null,
+      "notes": "常规产地检疫放行基线规则"
+    }
+  ]
+}

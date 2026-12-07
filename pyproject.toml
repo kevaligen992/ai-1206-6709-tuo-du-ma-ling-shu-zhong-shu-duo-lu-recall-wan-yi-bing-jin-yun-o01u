@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seed-potato-recall"
+version = "0.1.0"
+description = "Virus-free seed potato multi-path recall and late-blight quarantine embargo engine"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+seed-potato-recall = "seed_potato_recall.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

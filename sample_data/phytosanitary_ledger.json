@@ -1,0 +1,77 @@
+{
+  "ledger_batch_id": "PHYTO-LEDGER-2026-SPRING",
+  "rules_unordered": [
+    {
+      "rule_id": "RULE-DEFAULT-G2-PASS",
+      "category": "default",
+      "target_zones": ["*"],
+      "affected_generations": ["G0", "G1", "G2"],
+      "action": "ALLOW_WITH_CERT",
+      "reason_code": "OK_PHYTOSANITARY_CLEARED",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "max_virus_rate_pct": 3.5,
+      "min_corridor_temp_c": null,
+      "notes": "常规产地检疫放行基线规则"
+    },
+    {
+      "rule_id": "RULE-VIRUS-G1-2026",
+      "category": "virus_threshold",
+      "target_zones": ["*"],
+      "affected_generations": ["G0", "G1"],
+      "action": "BLOCK_ON_EXCEED",
+      "reason_code": "ERR_VIRUS_INCIDENCE_EXCEEDED",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_to": "2027-01-01T00:00:00Z",
+      "max_virus_rate_pct": 1.2,
+      "min_corridor_temp_c": null,
+      "notes": "G0/G1脱毒原种PVY+PLRV检疫上限1.2%"
+    },
+    {
+      "rule_id": "RULE-FROST-WN-OVERLAP",
+      "category": "frost_embargo",
+      "target_zones": ["GZ-WEINING", "NM-WUCHUAN"],
+      "affected_generations": ["G0", "G1", "G2"],
+      "action": "BLOCK",
+      "reason_code": "ERR_FROST_CORRIDOR_EMBARGO",
+      "effective_from": "2026-03-10T00:00:00Z",
+      "effective_to": "2026-04-05T00:00:00Z",
+      "max_virus_rate_pct": null,
+      "min_corridor_temp_c": -6.0,
+      "notes": "晚春倒春寒冻害窗口叠加禁运"
+    },
+    {
+      "rule_id": "RULE-BLIGHT-WN-2026",
+      "category": "late_blight_ban",
+      "target_zones": ["GZ-WEINING"],
+      "affected_generations": ["G0", "G1", "G2"],
+      "action": "BLOCK",
+      "reason_code": "ERR_LATE_BLIGHT_ACTIVE_ZONE",
+      "effective_from": "2026-03-01T00:00:00Z",
+      "effective_to": "2026-06-01T00:00:00Z",
+      "max_virus_rate_pct": null,
+      "min_corridor_temp_c": null,
+      "notes": "威宁高湿山谷晚疫病菌源高发区跨县调运禁令"
+    }
+  ],
+  "publish_update_scenario": {
+    "expected_version": 1,
+    "actor": "gansu-plant-quarantine-station",
+    "reason": "临洮县PVY抽检超标临时管控升级",
+    "new_rules": [
+      {
+        "rule_id": "RULE-BLIGHT-LT-2026",
+        "category": "late_blight_ban",
+        "target_zones": ["GS-LINTAO"],
+        "affected_generations": ["G0", "G1", "G2"],
+        "action": "BLOCK",
+        "reason_code": "ERR_LATE_BLIGHT_ACTIVE_ZONE",
+        "effective_from": "2026-03-15T00:00:00Z",
+        "effective_to": "2026-05-01T00:00:00Z",
+        "max_virus_rate_pct": null,
+        "min_corridor_temp_c": null,
+        "notes": "临洮晚疫病临时封控区"
+      }
+    ]
+  }
+}

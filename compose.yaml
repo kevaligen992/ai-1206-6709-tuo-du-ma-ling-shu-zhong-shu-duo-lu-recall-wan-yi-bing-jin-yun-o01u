@@ -1,0 +1,18 @@
+services:
+  seed-potato-recall:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19209:8000"
+    environment:
+      SPR_HOST: "0.0.0.0"
+      SPR_PORT: "8000"
+      SPR_DB_PATH: "/app/data/seed_potato_recall.sqlite3"
+      SPR_EXPORT_DIR: "/app/data/exports"
+    volumes:
+      - spr_recall_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  spr_recall_data:

@@ -1,0 +1,123 @@
+{
+  "normal_requests": [
+    {
+      "request_id": "REQ-COOP-2026-001",
+      "cooperative_id": "COOP-DINGXI-LX",
+      "variety": "陇薯7号",
+      "generation": "G1",
+      "cold_tolerance_min_c": -3.5,
+      "planting_altitude_m": 2100.0,
+      "target_bags": 300,
+      "destination_region": "GS-DINGXI",
+      "latitude": 35.60,
+      "longitude": 104.58,
+      "requested_at": "2026-03-18T09:30:00Z",
+      "trait_tags": ["抗旱", "抗晚疫病", "高淀粉", "脱毒原种"],
+      "query_text": "定西春播脱毒原种陇薯7号抗旱抗晚疫病G1"
+    },
+    {
+      "request_id": "REQ-COOP-2026-002",
+      "cooperative_id": "COOP-QINGHAI-HZ",
+      "variety": "青薯9号",
+      "generation": "G1",
+      "cold_tolerance_min_c": -4.0,
+      "planting_altitude_m": 2450.0,
+      "target_bags": 245,
+      "destination_region": "QH-XINING",
+      "latitude": 36.75,
+      "longitude": 101.88,
+      "requested_at": "2026-03-20T14:00:00+08:00",
+      "trait_tags": ["高海拔", "耐寒", "抗晚疫病", "鲜食"],
+      "query_text": "青藏高海拔脱毒种薯青薯9号耐寒抗晚疫病G1"
+    },
+    {
+      "request_id": "REQ-COOP-2026-003",
+      "cooperative_id": "COOP-YULIN-FS",
+      "variety": "费乌瑞它",
+      "generation": "G2",
+      "cold_tolerance_min_c": -2.0,
+      "planting_altitude_m": 1150.0,
+      "target_bags": 180,
+      "destination_region": "SN-YULIN",
+      "latitude": 38.30,
+      "longitude": 109.76,
+      "requested_at": "2026-03-22T08:00:00Z",
+      "trait_tags": ["早熟", "鲜食", "脱毒"],
+      "query_text": "早熟鲜食脱毒种薯费乌瑞它G2拱棚春播"
+    }
+  ],
+  "degraded_and_boundary_requests": [
+    {
+      "scenario": "ood_non_seed_tuber_query",
+      "request": {
+        "request_id": "REQ-DEGRADED-OOD-01",
+        "cooperative_id": "COOP-TEST-OOD",
+        "variety": "农用植保无人机T50",
+        "generation": "G1",
+        "cold_tolerance_min_c": -1.0,
+        "planting_altitude_m": 450.0,
+        "target_bags": 40,
+        "destination_region": "HN-ZHUMADIAN",
+        "latitude": 32.98,
+        "longitude": 114.02,
+        "requested_at": "2026-03-25T10:00:00Z",
+        "trait_tags": ["农药喷洒", "电池快充", "航线规划"],
+        "query_text": "植保无人机多光谱喷药设备租赁与电池维保"
+      }
+    },
+    {
+      "scenario": "empty_pool_zero_stock_variety",
+      "request": {
+        "request_id": "REQ-DEGRADED-EMPTY-02",
+        "cooperative_id": "COOP-TEST-EMPTY",
+        "variety": "未知试验品系X999",
+        "generation": "G0",
+        "cold_tolerance_min_c": -12.0,
+        "planting_altitude_m": 4800.0,
+        "target_bags": 60,
+        "destination_region": "XZ-LASA",
+        "latitude": 29.65,
+        "longitude": 91.11,
+        "requested_at": "2026-03-25T11:00:00Z",
+        "trait_tags": ["脱毒", "极端耐寒"],
+        "query_text": "脱毒马铃薯极端高寒品系X999微型薯G0",
+        "strict_variety_match": true
+      }
+    },
+    {
+      "scenario": "frost_window_boundary_exact_end",
+      "request": {
+        "request_id": "REQ-DEGRADED-BOUNDARY-03",
+        "cooperative_id": "COOP-WUCHUAN-01",
+        "variety": "克新1号",
+        "generation": "G1",
+        "cold_tolerance_min_c": -5.0,
+        "planting_altitude_m": 1600.0,
+        "target_bags": 150,
+        "destination_region": "NM-WUCHUAN",
+        "latitude": 41.09,
+        "longitude": 111.45,
+        "requested_at": "2026-04-15T00:00:00Z",
+        "trait_tags": ["耐寒", "抗旱", "全粉", "脱毒原种"],
+        "query_text": "武川脱毒原种克新1号全粉G1"
+      }
+    },
+    {
+      "scenario": "malformed_negative_tonnage",
+      "request": {
+        "request_id": "REQ-DEGRADED-BAD-04",
+        "cooperative_id": "COOP-BAD",
+        "variety": "陇薯7号",
+        "generation": "G5",
+        "cold_tolerance_min_c": -3.0,
+        "planting_altitude_m": 1900.0,
+        "target_tonnage": -2.5,
+        "destination_region": "GS-DINGXI",
+        "latitude": 35.58,
+        "longitude": 104.62,
+        "requested_at": "2026-03-18T09:30:00Z",
+        "trait_tags": ["脱毒"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "policy_id": "spr-policy-2026-spring",
+  "bag_weight_kg": "50",
+  "tonnes_per_bag": "0.050",
+  "retrieval": {
+    "rrf_k": 30,
+    "path_weights": {
+      "agronomic_trait_inverted": 0.42,
+      "altitude_climate_vector": 0.34,
+      "cold_storage_proximity": 0.24
+    },
+    "quantile_blend_alpha": 0.55,
+    "proximity_decay_km": 650.0,
+    "top_k": 12
+  },
+  "ips_calibration": {
+    "propensity_floor": 0.05,
+    "ips_max_weight": 20.0,
+    "temperature": 1.35,
+    "logit_scale": 6.5,
+    "ood_energy_threshold": -2.15,
+    "ood_domain_min_overlap": 0.12,
+    "probability_quantize": "0.000001"
+  },
+  "quota_allocation": {
+    "min_lot_bags": 10,
+    "max_base_share": 0.65
+  },
+  "domain_vocabulary": [
+    "马铃薯", "脱毒", "原种", "微型薯", "种薯", "晚疫病", "抗寒", "抗旱",
+    "淀粉", "全粉", "鲜食", "炸片", "陇薯", "克新", "青薯", "费乌瑞它",
+    "夏波蒂", "冀张薯", "希森", "威芋", "合作88", "紫花白", "尤金",
+    "g0", "g1", "g2", "pvy", "plrv"
+  ]
+}

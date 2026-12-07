@@ -18,6 +18,7 @@ from seed_potato_recall.core import (
     resolve_default_paths,
 )
 from seed_potato_recall.lot_quota_split import LotQuotaSplitService
+from seed_potato_recall.order_dispatch import OrderDispatchService
 from seed_potato_recall.quarantine_vault import QuarantineVaultService
 from seed_potato_recall.tuber_audit_log import TuberAuditLogService
 from seed_potato_recall.tuber_ips_cal import TuberIpsCalService
@@ -69,6 +70,12 @@ class SeedPotatoRuntime:
             BaseMultiHitService.load_bases_from_file(self.bases_path)
             if self.bases_path.is_file()
             else []
+        )
+
+        self.dispatch = OrderDispatchService(
+            self.store,
+            vault=self.vault,
+            bases=self.default_bases,
         )
 
     def execute_recall(
@@ -191,6 +198,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--limit", type=int, default=20, help="Maximum number of audit records")
     p_audit.add_argument("--export-file", default=None, help="Optional atomic JSON export target")
 
+    p_dreg = sub.add_parser("dispatch-register", help="Register a bagged pending-shipment distribution order")
+    p_dreg.add_argument("--order-file", required=True, help="Path to dispatch order JSON (or {'order': {...}})")
+
+    sub.add_parser("dispatch-list", help="List dispatch orders with their effective shipping conclusion")
+
+    p_dshow = sub.add_parser("dispatch-show", help="Show one order's effective conclusion, history, and reviews")
+    p_dshow.add_argument("--order-id", required=True, help="Dispatch order id (e.g. PD-2026-SPRING-042)")
+    p_dshow.add_argument("--no-refresh", action="store_true", help="Do not re-adjudicate against the active snapshot")
+
+    p_dadj = sub.add_parser("dispatch-adjudicate", help="Adjudicate one order against the active quarantine version")
+    p_dadj.add_argument("--order-id", required=True, help="Dispatch order id")
+
+    p_drev = sub.add_parser("dispatch-review", help="Submit a review (复核) for a stopped dispatch order")
+    p_drev.add_argument("--order-id", required=True, help="Dispatch order id")
+    p_drev.add_argument("--reviewer", required=True, help="Reviewer identity")
+    p_drev.add_argument("--decision", required=True, choices=["APPROVE", "REJECT"], help="Review decision")
+    p_drev.add_argument("--note", default="", help="Review note / inspection evidence")
+    p_drev.add_argument("--idempotency-key", default=None, help="Stable key making retries idempotent")
+    p_drev.add_argument("--line-ids", default=None, help="Comma-separated line ids (default: all held lines)")
+
+    p_dscn = sub.add_parser(
+        "dispatch-scenario",
+        help="Run the full bagged-order blight/rollback/review/idempotency narrative scenario",
+    )
+    p_dscn.add_argument("--scenario-file", default=None, help="Override sample_data/dispatch_scenario.json")
+    p_dscn.add_argument("--report-file", default=None, help="Atomic JSON report output path")
+    p_dscn.add_argument("--reset", action="store_true", help="Delete the SQLite ledger before running the scenario")
+
     return parser
 
 
@@ -199,6 +234,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "dispatch-scenario" and getattr(args, "reset", False):
+            db_path = Path(args.db_path) if args.db_path else resolve_default_paths()["db_path"]
+            for suffix in ("", "-wal", "-shm"):
+                candidate = Path(str(db_path) + suffix) if suffix else db_path
+                try:
+                    candidate.unlink()
+                except FileNotFoundError:
+                    pass
+
         runtime = SeedPotatoRuntime(db_path=args.db_path, export_dir=args.export_dir)
         if args.command == "demo":
             out = runtime.run_demo_suite()
@@ -237,6 +281,38 @@ def main(argv: list[str] | None = None) -> int:
             if args.export_file:
                 receipt = runtime.auditor.export_snapshot_report(args.export_file, out)
                 out["export_receipt"] = receipt.to_dict()
+        elif args.command == "dispatch-register":
+            raw = json.loads(Path(args.order_file).read_text(encoding="utf-8"))
+            order_payload = raw.get("order", raw) if isinstance(raw, dict) else raw
+            out = runtime.dispatch.register_order(order_payload)
+        elif args.command == "dispatch-list":
+            out = runtime.dispatch.list_orders()
+        elif args.command == "dispatch-show":
+            out = runtime.dispatch.get_order_status(args.order_id, refresh=not args.no_refresh)
+        elif args.command == "dispatch-adjudicate":
+            out = runtime.dispatch.adjudicate_order(args.order_id)
+        elif args.command == "dispatch-review":
+            line_ids = (
+                [part.strip() for part in args.line_ids.split(",") if part.strip()]
+                if args.line_ids
+                else None
+            )
+            out = runtime.dispatch.submit_review(
+                args.order_id,
+                reviewer=args.reviewer,
+                decision=args.decision,
+                note=args.note,
+                line_ids=line_ids,
+                idempotency_key=args.idempotency_key,
+            )
+        elif args.command == "dispatch-scenario":
+            from seed_potato_recall.order_dispatch.scenario import run_dispatch_scenario
+
+            out = run_dispatch_scenario(
+                runtime,
+                scenario_path=args.scenario_file,
+                report_path=args.report_file,
+            )
         else:
             raise ValidationError("ERR_UNKNOWN_COMMAND", f"Unknown command '{args.command}'")
 

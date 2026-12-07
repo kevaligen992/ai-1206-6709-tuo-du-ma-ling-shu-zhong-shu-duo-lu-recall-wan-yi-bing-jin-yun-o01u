@@ -20,6 +20,12 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/tuber/quarantine/publish", "description": "Publish new quarantine rules with optimistic version lock"},
     {"method": "POST", "path": "/api/tuber/quarantine/rollback", "description": "Roll back quarantine rules to a prior snapshot version"},
     {"method": "GET", "path": "/api/tuber/audit", "description": "Query config-hash-bound recall pool and intercept ticket archive"},
+    {"method": "GET", "path": "/api/tuber/dispatch/orders", "description": "List bagged distribution orders with effective shipping conclusions"},
+    {"method": "POST", "path": "/api/tuber/dispatch/orders", "description": "Register a bagged pending-shipment distribution order manifest"},
+    {"method": "GET", "path": "/api/tuber/dispatch/orders/{order_id}", "description": "Query one order's effective version-bound conclusion, history, and reviews"},
+    {"method": "POST", "path": "/api/tuber/dispatch/orders/{order_id}/adjudicate", "description": "Re-adjudicate an order against the active quarantine version"},
+    {"method": "POST", "path": "/api/tuber/dispatch/orders/{order_id}/reviews", "description": "Submit an idempotent review (复核) for a stopped order"},
+    {"method": "GET", "path": "/api/tuber/dispatch/orders/{order_id}/conclusions", "description": "List append-only conclusion history for an order"},
 ]
 
 
@@ -103,6 +109,46 @@ class SeedPotatoHttpHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, payload)
                 return
 
+            dispatch_prefix = "/api/tuber/dispatch/orders"
+            if path == dispatch_prefix:
+                self._send_json(HTTPStatus.OK, self.runtime.dispatch.list_orders())
+                return
+            if path.startswith(dispatch_prefix + "/"):
+                segments = [segment for segment in path[len(dispatch_prefix) + 1:].split("/") if segment]
+                if len(segments) == 1 and segments[0] != "conclusions":
+                    order_id = segments[0]
+                    refresh_raw = params.get("refresh", ["true"])[0].lower()
+                    refresh = refresh_raw in {"1", "true", "yes"}
+                    self._send_json(
+                        HTTPStatus.OK,
+                        self.runtime.dispatch.get_order_status(order_id, refresh=refresh),
+                    )
+                    return
+                if len(segments) == 2 and segments[1] == "conclusions":
+                    order_id = segments[0]
+                    history = self.runtime.store.list_dispatch_conclusions(order_id)
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "order_id": order_id,
+                            "conclusion_count": len(history),
+                            "conclusions": [
+                                {
+                                    "conclusion_id": row["conclusion_id"],
+                                    "kind": row["kind"],
+                                    "scope": row["scope"],
+                                    "snapshot_version": row["snapshot_version"],
+                                    "config_hash": row["config_hash"],
+                                    "is_effective": row["is_effective"],
+                                    "created_at_utc": row["created_at_utc"],
+                                    "payload": row["payload"],
+                                }
+                                for row in history
+                            ],
+                        },
+                    )
+                    return
+
             self._send_json(
                 HTTPStatus.NOT_FOUND,
                 {"error_code": "ERR_ROUTE_NOT_FOUND", "message": f"Unknown GET route: {path}"},
@@ -168,6 +214,41 @@ class SeedPotatoHttpHandler(BaseHTTPRequestHandler):
                 )
                 self._send_json(HTTPStatus.OK, mutation.to_dict())
                 return
+
+            dispatch_prefix = "/api/tuber/dispatch/orders"
+            if path == dispatch_prefix:
+                order_obj = body.get("order", body)
+                if not isinstance(order_obj, dict):
+                    raise ValidationError("ERR_INVALID_PAYLOAD", "Dispatch order body must be a JSON object")
+                manifest = self.runtime.dispatch.register_order(order_obj)
+                self._send_json(HTTPStatus.OK, {"registered": True, "order": manifest})
+                return
+
+            if path.startswith(dispatch_prefix + "/"):
+                segments = [segment for segment in path[len(dispatch_prefix) + 1:].split("/") if segment]
+                if len(segments) == 2 and segments[1] == "adjudicate":
+                    conclusion = self.runtime.dispatch.adjudicate_order(segments[0])
+                    self._send_json(HTTPStatus.OK, conclusion)
+                    return
+                if len(segments) == 2 and segments[1] == "reviews":
+                    decision = body.get("decision")
+                    if not isinstance(decision, str):
+                        raise ValidationError("ERR_INVALID_PAYLOAD", "Field 'decision' must be APPROVE or REJECT")
+                    line_ids = body.get("line_ids")
+                    if line_ids is not None and (
+                        not isinstance(line_ids, list) or not all(isinstance(item, str) for item in line_ids)
+                    ):
+                        raise ValidationError("ERR_INVALID_PAYLOAD", "Field 'line_ids' must be a list of strings")
+                    result = self.runtime.dispatch.submit_review(
+                        segments[0],
+                        reviewer=str(body.get("reviewer", "http-reviewer")),
+                        decision=decision,
+                        note=str(body.get("note", "")),
+                        line_ids=line_ids,
+                        idempotency_key=body.get("idempotency_key"),
+                    )
+                    self._send_json(HTTPStatus.OK, result)
+                    return
 
             self._send_json(
                 HTTPStatus.NOT_FOUND,

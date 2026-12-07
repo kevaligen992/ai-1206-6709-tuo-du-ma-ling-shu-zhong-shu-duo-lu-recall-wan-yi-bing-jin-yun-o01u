@@ -1,0 +1,64 @@
+{
+  "scenario_id": "DISPATCH-SCENARIO-2026-SPRING-042",
+  "description": "已拆袋、待发运的定西陇薯7号种薯配货单 PD-2026-SPRING-042：新版晚疫病禁运发布后的停发范围裁定、回滚复核恢复与并发幂等台账演练",
+  "project_paths": {
+    "source_requests": "sample_data/coop_recall_requests.json",
+    "source_request_id": "REQ-COOP-2026-001",
+    "baseline_rules": "configs/quarantine_ban_rules.json",
+    "phytosanitary_ledger": "sample_data/phytosanitary_ledger.json"
+  },
+  "order": {
+    "order_id": "PD-2026-SPRING-042",
+    "order_type": "SEED_POTATO_DISTRIBUTION_ORDER",
+    "cooperative_id": "COOP-DINGXI-LX",
+    "cooperative_name": "定西安定区鲁家沟马铃薯种植合作社",
+    "source_request_id": "REQ-COOP-2026-001",
+    "warehouse_id": "WH-DX-CENTRAL-01",
+    "warehouse_name": "定西县中心种薯冷库配货仓",
+    "order_status": "BAGGED_PENDING_SHIPMENT",
+    "bag_state": "BAGS_SPLIT_AND_PACKED",
+    "bag_state_label": "已拆袋分装就位（50kg标准袋），实物在仓待发运",
+    "reconciliation_mode": "LINE_MANIFEST",
+    "check_at_utc": "2026-03-18T10:00:00Z",
+    "planned_ship_at_utc": "2026-03-18T16:00:00Z",
+    "destination_region": "GS-DINGXI",
+    "created_at_utc": "2026-03-18T09:40:00Z",
+    "note": "配货行与袋数取自 REQ-COOP-2026-001 在基线规则 v1 下的多路召回+Hamilton 配额台账，召回校准排名作为行序"
+  },
+  "publish_race": {
+    "expected_version": 1,
+    "actors": ["gansu-plant-quarantine-station-pub-a", "gansu-plant-quarantine-station-pub-b"],
+    "reason": "2026春季新版晚疫病禁运包发布（临洮封控+定西安定新发管控区）"
+  },
+  "new_blight_rules": [
+    {
+      "rule_id": "RULE-BLIGHT-DX-2026",
+      "category": "late_blight_ban",
+      "target_zones": ["GS-DINGXI"],
+      "affected_generations": ["G0", "G1", "G2"],
+      "action": "BLOCK",
+      "reason_code": "ERR_LATE_BLIGHT_ACTIVE_ZONE",
+      "effective_from": "2026-03-18T00:00:00Z",
+      "effective_to": "2026-06-01T00:00:00Z",
+      "max_virus_rate_pct": null,
+      "min_corridor_temp_c": null,
+      "notes": "新版晚疫病禁运：定西安定区晚疫病新发管控区，命中配货单 L3 行 BASE-DX-01（召回校准 rank3，47袋）"
+    }
+  ],
+  "rollback": {
+    "target_version": 1,
+    "actor": "gansu-plant-quarantine-station",
+    "reason": "新版晚疫病禁运包回滚至 v1 基线规则；已停发配货转人工复核"
+  },
+  "review": {
+    "reviewer": "quarantine-reviewer.王检疫@gansu-plant-station",
+    "decision": "APPROVE",
+    "note": "回滚后复核：核验产地检疫合格证、抽样病毒检测与冷库温湿度记录，L3 陇薯7号47袋（BASE-DX-01）符合恢复发运条件",
+    "idempotency_key": "REV-PD2026SPRING042-L3-BASE-DX-01-APPROVE-001",
+    "concurrent_retries": 8,
+    "sequential_retries": 2
+  },
+  "report": {
+    "default_report_path": "data/dispatch_scenario_report.json"
+  }
+}

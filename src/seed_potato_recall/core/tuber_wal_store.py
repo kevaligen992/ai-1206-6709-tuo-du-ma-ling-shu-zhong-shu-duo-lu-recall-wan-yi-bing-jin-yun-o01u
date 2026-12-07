@@ -379,6 +379,51 @@ class TuberWalStore:
                         payload_json TEXT NOT NULL,
                         created_at_utc TEXT NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS dispatch_orders (
+                        order_id TEXT PRIMARY KEY,
+                        cooperative_id TEXT NOT NULL,
+                        source_request_id TEXT,
+                        warehouse_id TEXT,
+                        order_status TEXT NOT NULL,
+                        bag_state TEXT NOT NULL,
+                        reconciliation_mode TEXT NOT NULL,
+                        check_at_utc TEXT NOT NULL,
+                        planned_ship_at_utc TEXT,
+                        destination_region TEXT NOT NULL,
+                        line_count INTEGER NOT NULL,
+                        total_bags INTEGER NOT NULL,
+                        total_tonnes TEXT NOT NULL,
+                        manifest_json TEXT NOT NULL,
+                        created_at_utc TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS dispatch_conclusions (
+                        conclusion_id TEXT PRIMARY KEY,
+                        order_id TEXT NOT NULL,
+                        config_hash TEXT NOT NULL,
+                        snapshot_version INTEGER NOT NULL,
+                        kind TEXT NOT NULL,
+                        scope TEXT NOT NULL,
+                        state_fingerprint TEXT NOT NULL,
+                        is_effective INTEGER NOT NULL,
+                        idempotency_key TEXT,
+                        payload_json TEXT NOT NULL,
+                        created_at_utc TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_dispatch_conclusions_order
+                        ON dispatch_conclusions(order_id, created_at_utc);
+                    CREATE TABLE IF NOT EXISTS dispatch_reviews (
+                        review_id TEXT PRIMARY KEY,
+                        order_id TEXT NOT NULL,
+                        reviewer TEXT NOT NULL,
+                        decision TEXT NOT NULL,
+                        config_hash TEXT NOT NULL,
+                        snapshot_version INTEGER NOT NULL,
+                        dedup_key TEXT UNIQUE NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        created_at_utc TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_dispatch_reviews_order
+                        ON dispatch_reviews(order_id, created_at_utc);
                     """
                 )
             finally:
@@ -711,6 +756,299 @@ class TuberWalStore:
                     LIMIT ?
                     """,
                     params,
+                ).fetchall()
+                return [json.loads(r["payload_json"]) for r in rows]
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    # ------------------------------------------------------------------
+    # Order dispatch adjudication ledger (配货单发运裁定台账)
+    # ------------------------------------------------------------------
+
+    def save_dispatch_order(self, order_row: dict[str, Any]) -> None:
+        """Insert an immutable bagged order manifest (idempotent on order_id)."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO dispatch_orders
+                    (order_id, cooperative_id, source_request_id, warehouse_id, order_status,
+                     bag_state, reconciliation_mode, check_at_utc, planned_ship_at_utc,
+                     destination_region, line_count, total_bags, total_tonnes,
+                     manifest_json, created_at_utc)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        order_row["order_id"],
+                        order_row["cooperative_id"],
+                        order_row.get("source_request_id"),
+                        order_row.get("warehouse_id"),
+                        order_row["order_status"],
+                        order_row["bag_state"],
+                        order_row["reconciliation_mode"],
+                        order_row["check_at_utc"],
+                        order_row.get("planned_ship_at_utc"),
+                        order_row["destination_region"],
+                        int(order_row["line_count"]),
+                        int(order_row["total_bags"]),
+                        str(order_row["total_tonnes"]),
+                        canonical_json(order_row["manifest"]),
+                        order_row["created_at_utc"],
+                    ),
+                )
+                conn.execute("COMMIT")
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    def get_dispatch_order(self, order_id: str) -> dict[str, Any] | None:
+        """Return the persisted order row with its parsed immutable manifest."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT * FROM dispatch_orders WHERE order_id = ?",
+                    (order_id,),
+                ).fetchone()
+                if row is None:
+                    return None
+                return {
+                    "order_id": row["order_id"],
+                    "cooperative_id": row["cooperative_id"],
+                    "source_request_id": row["source_request_id"],
+                    "warehouse_id": row["warehouse_id"],
+                    "order_status": row["order_status"],
+                    "bag_state": row["bag_state"],
+                    "reconciliation_mode": row["reconciliation_mode"],
+                    "check_at_utc": row["check_at_utc"],
+                    "planned_ship_at_utc": row["planned_ship_at_utc"],
+                    "destination_region": row["destination_region"],
+                    "line_count": int(row["line_count"]),
+                    "total_bags": int(row["total_bags"]),
+                    "total_tonnes": row["total_tonnes"],
+                    "created_at_utc": row["created_at_utc"],
+                    "manifest": json.loads(row["manifest_json"]),
+                }
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    def list_dispatch_orders(self) -> list[dict[str, Any]]:
+        """List all registered dispatch orders with manifest summaries."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT order_id, cooperative_id, source_request_id, warehouse_id,
+                           order_status, bag_state, reconciliation_mode, check_at_utc,
+                           destination_region, line_count, total_bags, total_tonnes,
+                           created_at_utc
+                    FROM dispatch_orders
+                    ORDER BY created_at_utc ASC, rowid ASC
+                    """
+                ).fetchall()
+                return [dict(r) for r in rows]
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    def insert_dispatch_conclusion(self, conclusion_row: dict[str, Any]) -> bool:
+        """Append a conclusion and atomically flip the order's effective pointer.
+
+        Returns ``False`` when the deterministic conclusion_id already exists
+        (concurrent idempotent retry); the caller then re-reads the effective row.
+        """
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                duplicate = conn.execute(
+                    "SELECT 1 FROM dispatch_conclusions WHERE conclusion_id = ?",
+                    (conclusion_row["conclusion_id"],),
+                ).fetchone()
+                if duplicate is not None:
+                    conn.execute("ROLLBACK")
+                    return False
+                conn.execute(
+                    "UPDATE dispatch_conclusions SET is_effective = 0 WHERE order_id = ? AND is_effective = 1",
+                    (conclusion_row["order_id"],),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO dispatch_conclusions
+                    (conclusion_id, order_id, config_hash, snapshot_version, kind, scope,
+                     state_fingerprint, is_effective, idempotency_key, payload_json, created_at_utc)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+                    """,
+                    (
+                        conclusion_row["conclusion_id"],
+                        conclusion_row["order_id"],
+                        conclusion_row["config_hash"],
+                        int(conclusion_row["snapshot_version"]),
+                        conclusion_row["kind"],
+                        conclusion_row["scope"],
+                        conclusion_row["state_fingerprint"],
+                        conclusion_row.get("idempotency_key"),
+                        canonical_json(conclusion_row["payload"]),
+                        conclusion_row["created_at_utc"],
+                    ),
+                )
+                conn.execute("COMMIT")
+                return True
+            except sqlite3.IntegrityError:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                return False
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    def _conclusion_row_to_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "conclusion_id": row["conclusion_id"],
+            "order_id": row["order_id"],
+            "config_hash": row["config_hash"],
+            "snapshot_version": int(row["snapshot_version"]),
+            "kind": row["kind"],
+            "scope": row["scope"],
+            "state_fingerprint": row["state_fingerprint"],
+            "is_effective": bool(row["is_effective"]),
+            "idempotency_key": row["idempotency_key"],
+            "created_at_utc": row["created_at_utc"],
+            "payload": json.loads(row["payload_json"]),
+        }
+
+    def get_effective_dispatch_conclusion(self, order_id: str) -> dict[str, Any] | None:
+        """Return the single currently effective conclusion for an order."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    """
+                    SELECT * FROM dispatch_conclusions
+                    WHERE order_id = ? AND is_effective = 1
+                    ORDER BY created_at_utc DESC, rowid DESC
+                    LIMIT 1
+                    """,
+                    (order_id,),
+                ).fetchone()
+                return self._conclusion_row_to_dict(row) if row is not None else None
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    def list_dispatch_conclusions(self, order_id: str) -> list[dict[str, Any]]:
+        """Return the append-only conclusion history of an order, oldest first."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM dispatch_conclusions
+                    WHERE order_id = ?
+                    ORDER BY created_at_utc ASC, rowid ASC
+                    """,
+                    (order_id,),
+                ).fetchall()
+                return [self._conclusion_row_to_dict(r) for r in rows]
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    def insert_dispatch_review(self, review_row: dict[str, Any]) -> bool:
+        """Insert a review atomically. Return False when the dedup_key already exists."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                existing = conn.execute(
+                    "SELECT review_id FROM dispatch_reviews WHERE dedup_key = ?",
+                    (review_row["dedup_key"],),
+                ).fetchone()
+                if existing is not None:
+                    conn.execute("ROLLBACK")
+                    return False
+                conn.execute(
+                    """
+                    INSERT INTO dispatch_reviews
+                    (review_id, order_id, reviewer, decision, config_hash, snapshot_version,
+                     dedup_key, payload_json, created_at_utc)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        review_row["review_id"],
+                        review_row["order_id"],
+                        review_row["reviewer"],
+                        review_row["decision"],
+                        review_row["config_hash"],
+                        int(review_row["snapshot_version"]),
+                        review_row["dedup_key"],
+                        canonical_json(review_row["payload"]),
+                        review_row["created_at_utc"],
+                    ),
+                )
+                conn.execute("COMMIT")
+                return True
+            except sqlite3.IntegrityError:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                return False
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    def get_dispatch_review_by_dedup(self, dedup_key: str) -> dict[str, Any] | None:
+        """Fetch a review by its idempotency dedup key."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT payload_json FROM dispatch_reviews WHERE dedup_key = ?",
+                    (dedup_key,),
+                ).fetchone()
+                return json.loads(row["payload_json"]) if row is not None else None
+            finally:
+                if not self.read_only_fallback:
+                    conn.close()
+
+    def list_dispatch_reviews(self, order_id: str) -> list[dict[str, Any]]:
+        """Return all review records for an order, oldest first."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT payload_json FROM dispatch_reviews
+                    WHERE order_id = ?
+                    ORDER BY created_at_utc ASC, rowid ASC
+                    """,
+                    (order_id,),
                 ).fetchall()
                 return [json.loads(r["payload_json"]) for r in rows]
             finally:

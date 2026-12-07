@@ -80,6 +80,11 @@ class TestEndToEndPipeline(unittest.TestCase):
                 "/api/tuber/quarantine/publish",
                 "/api/tuber/quarantine/rollback",
                 "/api/tuber/audit",
+                "/api/tuber/dispatch/orders",
+                "/api/tuber/dispatch/orders/{order_id}",
+                "/api/tuber/dispatch/orders/{order_id}/adjudicate",
+                "/api/tuber/dispatch/orders/{order_id}/reviews",
+                "/api/tuber/dispatch/orders/{order_id}/conclusions",
             },
         )
 

@@ -16,11 +16,16 @@ from seed_potato_recall.quarantine_vault.contracts import PRIORITY_WEIGHTS, Quar
 from seed_potato_recall.tuber_query_prep.contracts import NormalizedTuberQuery
 
 
-def _zone_matches(rule: QuarantineRule, base_zone: str, dest_region: str) -> bool:
+def _zone_matches(rule: QuarantineRule, base_zone: str, dest_region: str, *, include_destination: bool = True) -> bool:
     zones = set(rule.target_zones)
     if "*" in zones:
         return True
-    return base_zone in zones or dest_region in zones
+    if base_zone in zones:
+        return True
+    # The recall pipeline adjudicates a cooperative request whose destination may
+    # itself be a controlled corridor; order-line dispatch adjudication evaluates
+    # each allocated lot by its origin base zone only (include_destination=False).
+    return bool(include_destination and dest_region in zones)
 
 
 def _rule_triggers(
@@ -28,8 +33,10 @@ def _rule_triggers(
     base: SeedTuberBaseRecord,
     dest_region: str,
     moment: datetime,
+    *,
+    include_destination: bool = True,
 ) -> bool:
-    if not _zone_matches(rule, base.zone_code, dest_region):
+    if not _zone_matches(rule, base.zone_code, dest_region, include_destination=include_destination):
         return False
     if "*" not in rule.affected_generations and base.generation not in rule.affected_generations:
         return False
@@ -58,8 +65,13 @@ def arbitrate_base_against_rules(
     requested_at_utc: str,
     rules: tuple[QuarantineRule, ...] | list[QuarantineRule],
     config_hash: str,
+    match_destination: bool = True,
 ) -> QuarantineGateVerdict:
-    """Evaluate all rules independently of input ordering and pick highest-priority winner."""
+    """Evaluate all rules independently of input ordering and pick highest-priority winner.
+
+    ``match_destination=False`` restricts zone targeting to the base/origin zone,
+    which is the correct semantics for adjudicating already-allocated order lines.
+    """
     moment = utc_parse_iso(requested_at_utc)
     # Sort explicitly by canonical domain priority DESC, then rule_id ASC so input list order never leaks
     ordered_rules = sorted(
@@ -68,7 +80,15 @@ def arbitrate_base_against_rules(
     )
 
     matched: list[QuarantineRule] = [
-        rule for rule in ordered_rules if _rule_triggers(rule, base, destination_region, moment)
+        rule
+        for rule in ordered_rules
+        if _rule_triggers(
+            rule,
+            base,
+            destination_region,
+            moment,
+            include_destination=match_destination,
+        )
     ]
 
     if not matched:
